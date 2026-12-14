@@ -2,6 +2,7 @@
 %   pdflatex method.tex
 %   pdftocairo -svg -f 1 -l 1 method.pdf training_step.svg
 %   pdftocairo -svg -f 2 -l 2 method.pdf schedule.svg
+%   pdftocairo -svg -f 3 -l 3 method.pdf overview.svg
 \documentclass[tikz,border=8pt]{standalone}
 \usepackage{amsmath,amssymb}
 \usetikzlibrary{arrows.meta,positioning,fit,backgrounds,calc}
@@ -105,13 +106,34 @@
   \draw[fill=white, draw=wgtd, rounded corners=2pt] (0.52,-1.6) rectangle (3.48,-0.9);
   \node at (2,-1.25) {uniform (warm-up)};
   \draw[fill=wgt, draw=wgtd, rounded corners=2pt] (3.52,-1.6) rectangle (11.48,-0.9);
-  \node at (7.5,-1.25) {updated after every batch};
+  \node at (7.5,-1.25) {updated every batch};
 
   % refits at the end of every 2nd epoch
   \foreach \x in {2.5,4.5,6.5,8.5,9.5,11.5}
     \fill[losd] (\x,0.12) -- ++(-0.09,0.22) -- ++(0.18,0) -- cycle;
   \node[note, text=losd, anchor=north west, align=left] at (0.52,-1.85)
        {$\blacktriangledown$\ end of epochs 2, 4, 6, \dots: refit k-means on the last 4096 $u_i$ and reset $q$ to uniform};
+
+  \begin{scope}[on background layer]
+    \fill[white] ($(current bounding box.south west)+(-0.2,-0.2)$) rectangle ($(current bounding box.north east)+(0.2,0.2)$);
+  \end{scope}
+\end{tikzpicture}
+
+% ---------------- (c) overview ----------------
+\begin{tikzpicture}
+  \tikzset{big/.style={box=#1, text width=4.3cm, minimum height=2.3cm}}
+  \node[big=atk] (a) at (0,0)
+       {\textbf{1. Attack}\\[3pt] each batch with\\ PGD-$\ell_\infty$ and DDN-$\ell_2$};
+  \node[big=clu] (b) at (5.1,0)
+       {\textbf{2. Group}\\[3pt] the adversarial examples\\ into $K$ clusters by their\\ features, labels and gradients};
+  \node[big=wgt] (c) at (10.2,0)
+       {\textbf{3. Weight}\\[3pt] clusters with higher\\ loss get more weight};
+  \node[big=los] (d) at (15.3,0)
+       {\textbf{4. Train}\\[3pt] on the average loss plus\\ the weighted cluster loss};
+  \draw[arr] (a) -- (b);
+  \draw[arr] (b) -- (c);
+  \draw[arr] (c) -- (d);
+  \node[note, anchor=north] at ($(d.south)+(0,-0.25)$) {Multi-AT: average loss only};
 
   \begin{scope}[on background layer]
     \fill[white] ($(current bounding box.south west)+(-0.2,-0.2)$) rectangle ($(current bounding box.north east)+(0.2,0.2)$);
