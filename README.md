@@ -6,28 +6,99 @@ Multi-attack adversarial training (Multi-AT) mixes several attacks in each batch
 
 ## Method
 
-For a batch of adversarial examples with per-example cross-entropy $\ell_i$, the training loss is
+<p align="center"><img src="figures/training_step.svg" width="100%" alt="One AttackDRO++ training step"></p>
+
+Every training batch goes through the steps in the figure. Multi-AT is the same step with $`\lambda = 0`$, so the cluster branch is what AttackDRO++ adds.
+
+**Training loss.** For a batch of $`B`$ adversarial examples,
 
 ```math
-\mathcal{L} = (1-\lambda)\,\frac{1}{B}\sum_{i} \ell_i \;+\; \lambda\,\frac{K}{|P|}\sum_{k \in P} \tilde q_k R_k,
+\mathcal{L} = (1-\lambda)\,\frac{1}{B}\sum_{i=1}^{B} \ell_i \;+\; \lambda\,\frac{K}{\lvert P\rvert}\sum_{k \in P} \tilde q_k R_k,
 \qquad
-R_k = \mathrm{mean}_{i \in k}\ell_i + \gamma\,\mathrm{std}_{i \in k}\ell_i,
+R_k = \mathrm{mean}_{i \in k}\,\ell_i + \gamma\,\mathrm{std}_{i \in k}\,\ell_i,
+\qquad
+\tilde q_k = \frac{q_k}{\sum_{j \in P} q_j},
 ```
 
-where $P$ is the set of clusters present in the batch and $\tilde q_k = q_k / \sum_{j \in P} q_j$.
+where
 
-**Clusters.** Each example is clustered on $`[\,h_i/\lVert h_i\rVert,\ w_y\, y_i/(C-1),\ w_g\, \hat g_i\,]`$, where $h_i$ is the penultimate feature and $\hat g_i$ is the gradient of the cross-entropy with respect to the last layer, $`(\mathrm{softmax}(z_i) - e_{y_i})\,h_i^\top`$, normalized and randomly projected to 128 dimensions. MiniBatchKMeans is refit every 2 epochs on the last 4096 examples. Before the first fit, cluster ids are random.
+- $`\tilde x_i`$ is the adversarial image of the clean pair $`(x_i, y_i)`$: PGD-ℓ∞ for a random half of the batch, DDN-ℓ2 for the other half;
+- $`z_i = f(\tilde x_i) \in \mathbb{R}^C`$ are the logits of the ResNet-18 $`f`$, with $`C = 10`$ classes;
+- $`\ell_i = \mathrm{CE}(z_i, y_i)`$ is the cross-entropy of example $`i`$;
+- $`K`$ is the number of clusters, $`k(i)`$ is the cluster of example $`i`$, and $`i \in k`$ means $`k(i) = k`$;
+- $`P`$ is the set of clusters that have at least one example in the batch;
+- $`R_k`$ is the robust loss of cluster $`k`$: the mean of its losses plus $`\gamma`$ times their standard deviation;
+- $`q_k`$ is the weight of cluster $`k`$, and $`\tilde q_k`$ is that weight renormalized over $`P`$;
+- $`\lambda`$ sets how much of the loss comes from the cluster term.
 
-**Weights.** From epoch 3 on, after each batch,
+**Clusters.** Example $`i`$ is clustered by k-means on
+
+```math
+u_i = \Big[\, \frac{h_i}{\lVert h_i\rVert},\ \ w_y\,\frac{y_i}{C-1},\ \ w_g\, \hat g_i \,\Big],
+\qquad
+\hat g_i = \mathrm{unit}\big(\Pi^\top \mathrm{unit}(g_i)\big),
+\qquad
+g_i = \mathrm{vec}\big((\mathrm{softmax}(z_i) - e_{y_i})\, h_i^\top\big),
+```
+
+where
+
+- $`h_i \in \mathbb{R}^{512}`$ is the penultimate feature of $`\tilde x_i`$;
+- $`g_i`$ is the gradient of $`\ell_i`$ with respect to the last-layer weights, and $`e_{y_i}`$ is the one-hot vector of the label;
+- $`\Pi`$ is a fixed random Gaussian matrix with unit-norm columns that projects $`g_i`$ to 128 dimensions, and $`\mathrm{unit}(v) = v/\lVert v\rVert`$;
+- $`w_y`$ and $`w_g`$ set how much the label and the gradient count against the feature.
+
+**Cluster weights.** At every batch, from the fourth epoch on, the weight of every cluster $`k \in P`$ is updated before the loss is formed, then all weights are floored and renormalized:
 
 ```math
 q_k \leftarrow q_k \exp\!\Big(\eta\,\big[\alpha R_k + (1-\alpha)\,s_k + c/\sqrt{n_k}\,\big]\Big),
-\qquad q \leftarrow \frac{\max(q, q_{\min})}{\sum_j \max(q_j, q_{\min})},
+\qquad
+q \leftarrow \frac{\max(q, q_{\min})}{\sum_j \max(q_j, q_{\min})},
 ```
 
-where $n_k$ is the cluster size in the batch and $s_k$ is the EMA z-score of the cluster difficulty $d_i = \mathrm{softplus}\big(-m_i / \mathrm{std}(z_i)\big)$, with $m_i$ the margin of the true class. After each refit, $q$ is reset to uniform.
+where
 
-Main setting (`configs.py`): $K=4$, $\lambda=0.35$, $\gamma=0.03$, $\eta=3\times10^{-4}$, $\alpha=0.5$, $c=0.01$, $q_{\min}=0.03$, $w_y=w_g=0.1$.
+- $`n_k`$ is the number of examples of cluster $`k`$ in the batch, so $`c/\sqrt{n_k}`$ favors small clusters;
+- $`s_k`$ is the z-score of the cluster difficulty $`r_k = \mathrm{mean}_{i \in k}\, d_i`$ against its running mean $`\mu_k`$ and variance $`v_k`$:
+
+```math
+s_k = \frac{r_k - \mu_k}{\sqrt{v_k + 10^{-8}}},
+\qquad
+\mu_k \leftarrow \beta\mu_k + (1-\beta)\,r_k,
+\qquad
+v_k \leftarrow \beta v_k + (1-\beta)\,(r_k - \mu_k)^2,
+```
+
+- $`d_i = \mathrm{softplus}\big(-m_i/\mathrm{std}(z_i)\big)`$ is the difficulty of example $`i`$, with $`m_i = z_{i,y_i} - \max_{c \ne y_i} z_{i,c}`$ the margin of the true class and $`\mathrm{std}(z_i)`$ the standard deviation of its $`C`$ logits; a wrong prediction has $`m_i < 0`$ and a large $`d_i`$;
+- $`\mu_k`$ and $`v_k`$ are updated after $`s_k`$ is computed, with the old $`\mu_k`$; the first time a cluster is seen, $`s_k = 0`$, $`\mu_k = r_k`$ and $`v_k = 1`$;
+- $`\eta`$ is the step size, $`\alpha`$ balances loss and difficulty, and $`q_{\min}`$ keeps every cluster in play.
+
+**Schedule.**
+
+<p align="center"><img src="figures/schedule.svg" width="85%" alt="AttackDRO++ schedule over the epochs"></p>
+
+Before the first k-means fit, cluster ids are random. The fit is redone at the end of every second epoch on the last 4096 cluster inputs $`u_i`$. After each refit, $`q`$ is reset to uniform, and $`\mu_k, v_k`$ are restarted from the examples seen since the previous refit. The weights stay uniform for the first 3 epochs.
+
+**Settings.** The main setting in `configs.py`:
+
+| Symbol | Meaning | `configs.py` | Value |
+|---|---|---|---:|
+| $`K`$ | number of clusters | `num_clusters` | 4 |
+| $`\lambda`$ | weight of the cluster term | `dro_lambda` | 0.35 |
+| $`\gamma`$ | weight of the std in $`R_k`$ | `uncertainty_lambda` | 0.03 |
+| $`\eta`$ | step size of the $`q`$ update | `eta` | 3e-4 |
+| $`\alpha`$ | loss vs difficulty in the $`q`$ update | `hybrid_alpha` | 0.5 |
+| $`c`$ | small-cluster bonus | `size_adj_c` | 0.01 |
+| $`q_{\min}`$ | floor on the weights | `q_floor` | 0.03 |
+| $`\beta`$ | EMA rate of $`\mu_k, v_k`$ | `score_ema` | 0.95 |
+| $`w_y`$ | weight of the label in $`u_i`$ | `label_weight` | 0.1 |
+| $`w_g`$ | weight of the gradient in $`u_i`$ | `grad_weight` | 0.1 |
+| | size of $`\hat g_i`$ | `grad_proj_dim` | 128 |
+| | memory bank for k-means | `bank_size` | 4096 |
+| | epochs between refits | `refresh_every` | 2 |
+| | epochs with uniform $`q`$ | `q_warmup_epochs` | 3 |
+
+The code for each part is in `cluster_dro.py`: `ClusterDRO.loss` (loss, clusters, weight update), `ClusterDRO.end_epoch` (refit), `difficulty` ($`d_i`$) and `gradient_fingerprint` ($`\hat g_i`$).
 
 ## Code base
 
@@ -47,6 +118,7 @@ pip install -r requirements.txt
 | `train_utils.py` | one training epoch, accuracy under attack |
 | `train_cifar10.py` | training entry point |
 | `evaluate.py` | test-set evaluation |
+| `figures/` | the two figures above and their TikZ source |
 
 ## Running experiments
 
