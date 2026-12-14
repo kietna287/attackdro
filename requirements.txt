@@ -1,0 +1,7 @@
+torch>=2.1
+torchvision>=0.16
+numpy
+scikit-learn
+torchattacks==3.5.1
+adv-lib @ git+https://github.com/jeromerony/adversarial-library
+autoattack @ git+https://github.com/fra31/auto-attack
