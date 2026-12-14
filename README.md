@@ -4,7 +4,13 @@ Code for AttackDRO++ from the thesis *Domain Generalization for Adversarial Robu
 
 Multi-attack adversarial training (Multi-AT) mixes several attacks in each batch and gives every example the same weight. AttackDRO++ keeps that uniform loss as the main term and adds a Group DRO term over groups learned from the data: k-means clusters of adversarial examples, built from model features, labels and last-layer gradients.
 
-## Method
+## Overview
+
+<p align="center"><img src="figures/overview.svg" width="100%" alt="AttackDRO++ in four steps"></p>
+
+Multi-AT gives every adversarial example the same weight, so a group of examples that the model handles badly can stay underfit when it is small. AttackDRO++ finds such groups without labels: it clusters the adversarial examples and raises the weight of the clusters with higher loss, as Group DRO does with known groups. The uniform loss stays the main term, so training is Multi-AT with extra attention on the hard clusters.
+
+## Method in detail
 
 <p align="center"><img src="figures/training_step.svg" width="100%" alt="One AttackDRO++ training step"></p>
 
@@ -118,7 +124,7 @@ pip install -r requirements.txt
 | `train_utils.py` | one training epoch, accuracy under attack |
 | `train_cifar10.py` | training entry point |
 | `evaluate.py` | test-set evaluation |
-| `figures/` | the two figures above and their TikZ source |
+| `figures/` | the figures above and their TikZ source |
 
 ## Running experiments
 
