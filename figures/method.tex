@@ -1,0 +1,121 @@
+% AttackDRO++ figures. Build:
+%   pdflatex method.tex
+%   pdftocairo -svg -f 1 -l 1 method.pdf training_step.svg
+%   pdftocairo -svg -f 2 -l 2 method.pdf schedule.svg
+\documentclass[tikz,border=8pt]{standalone}
+\usepackage{amsmath,amssymb}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds,calc}
+
+\definecolor{atk}{HTML}{DCEBFA}   \definecolor{atkd}{HTML}{4A7DB5}
+\definecolor{net}{HTML}{DDF2E3}   \definecolor{netd}{HTML}{4C9A63}
+\definecolor{clu}{HTML}{FCE8D5}   \definecolor{clud}{HTML}{C47A33}
+\definecolor{wgt}{HTML}{EEE3F7}   \definecolor{wgtd}{HTML}{8A62AE}
+\definecolor{los}{HTML}{FBE0E4}   \definecolor{losd}{HTML}{B5546A}
+\definecolor{ink}{HTML}{333333}
+
+\tikzset{
+  every node/.style={font=\small, text=ink},
+  box/.style={draw=#1d, fill=#1, rounded corners=3pt, line width=0.7pt,
+              align=center, inner sep=5pt, minimum height=1.05cm},
+  arr/.style={-{Stealth[length=2.2mm]}, line width=0.7pt, draw=ink!70},
+  note/.style={font=\footnotesize, text=ink!75, align=center},
+  title/.style={font=\normalsize\bfseries, text=ink},
+}
+
+\begin{document}
+
+% ---------------- (a) one training step ----------------
+\begin{tikzpicture}
+  % row 1: attacks and model
+  \node[box=atk, text width=2.4cm] (x) at (0,0) {\textbf{Clean batch}\\ $(x_i, y_i)$, $B=128$};
+  \node[box=atk, text width=3.3cm] (pgd) at (4.1,0.95) {\textbf{PGD}-$\ell_\infty$, $\epsilon=8/255$\\ {\footnotesize a random half of the batch}};
+  \node[box=atk, text width=3.3cm] (ddn) at (4.1,-0.95) {\textbf{DDN}-$\ell_2$, $\epsilon=0.5$\\ {\footnotesize the other half}};
+  \node[box=atk, text width=2.4cm] (xa) at (7.7,0) {\textbf{Adversarial}\\ \textbf{batch} $\tilde x_i$};
+  \node[box=net, text width=2.2cm] (f) at (10.9,0) {\textbf{ResNet-18} $f$};
+  \node[box=net, text width=3.0cm] (hz) at (14.3,0) {features $h_i$\\ logits $z_i = f(\tilde x_i)$};
+  \draw[arr] (x.east) -- ++(0.35,0) |- (pgd.west);
+  \draw[arr] (x.east) -- ++(0.35,0) |- (ddn.west);
+  \draw[arr] (pgd.east) -- ++(0.35,0) |- (xa.west);
+  \draw[arr] (ddn.east) -- ++(0.35,0) |- (xa.west);
+  \draw[arr] (xa) -- (f);
+  \draw[arr] (f) -- (hz);
+
+  % row 2: per-example quantities and cluster assignment
+  \node[box=clu, text width=3.7cm] (km) at (1.2,-3.0)
+       {\textbf{k-means}, $K=4$\\ gives the cluster $k(i)$\\ {\footnotesize refit every 2 epochs on the}\\ {\footnotesize last 4096 $u_i$}};
+  \node[box=clu, text width=6.0cm] (u) at (7.4,-3.0)
+       {\textbf{Cluster input}\\[2pt]
+        $u_i = \big[\,h_i/\lVert h_i\rVert,\ w_y\, y_i/(C-1),\ w_g\, \hat g_i\,\big]$\\[3pt]
+        {\footnotesize $\hat g_i$: last-layer gradient $(\mathrm{softmax}(z_i)-e_{y_i})\,h_i^\top$,}\\
+        {\footnotesize normalized and projected to 128 dims}};
+  \node[box=los, text width=3.6cm] (ce) at (14.3,-3.0)
+       {\textbf{Per example}\\[2pt] loss $\ell_i = \mathrm{CE}(z_i, y_i)$\\[2pt]
+        difficulty $d_i$\\ $= \mathrm{softplus}\big(-m_i/\mathrm{std}(z_i)\big)$};
+  \draw[arr] (hz.south) -- ++(0,-0.75) -| (u.north);
+  \draw[arr] (hz.south) -- (ce.north);
+  \draw[arr] (u) -- (km);
+
+  % row 3: per-cluster statistics
+  \node[box=clu, text width=9.0cm] (st) at (7.4,-6.0)
+       {\textbf{Per-cluster statistics} over the clusters $P$ present in the batch\\[3pt]
+        $n_k = |\{i : k(i)=k\}|, \qquad R_k = \mathrm{mean}_{i\in k}\,\ell_i + \gamma\,\mathrm{std}_{i\in k}\,\ell_i$\\[3pt]
+        $s_k$ = EMA z-score of $\mathrm{mean}_{i\in k}\,d_i$};
+  \draw[arr] (km.south) |- ([yshift=0.25cm]st.west) node[note, pos=0.25, left] {$k(i)$};
+  \draw[arr] ([xshift=-0.7cm]ce.south) |- ([yshift=0.25cm]st.east) node[note, pos=0.25, right] {$\ell_i, d_i$};
+
+  % row 4: weights and loss
+  \node[box=wgt, text width=5.9cm] (q) at (3.4,-9.1)
+       {\textbf{Cluster weights}, updated every batch\\[3pt]
+        $q_k \leftarrow q_k \exp\!\big(\eta\,[\alpha R_k + (1-\alpha)s_k + c/\sqrt{n_k}\,]\big)$\\[3pt]
+        {\footnotesize then floor at $q_{\min}$ and renormalize}};
+  \node[box=los, text width=6.2cm] (L) at (12.0,-9.1)
+       {\textbf{Training loss}\\[3pt]
+        $\mathcal{L} = (1-\lambda)\,\dfrac{1}{B}\displaystyle\sum_i \ell_i \;+\; \lambda\,\dfrac{K}{|P|}\displaystyle\sum_{k\in P}\tilde q_k R_k$};
+  \draw[arr] ([xshift=-2.0cm]st.south) -- ++(0,-0.6) -| (q.north) node[note, pos=0.25, above] {$R_k, s_k, n_k$};
+  \draw[arr] ([xshift=2.0cm]st.south) -- ++(0,-0.6) -| ([xshift=-1.6cm]L.north) node[note, pos=0.25, above] {$R_k$};
+  \draw[arr] (q) -- node[note, above] {$\tilde q_k$} (L);
+  \draw[arr] ([xshift=0.6cm]ce.south) -- ([xshift=0.6cm]ce.south |- L.north) node[note, pos=0.5, right] {$\ell_i$};
+  \draw[arr, draw=losd] (L.east) -- ++(1.45,0) |- ([yshift=1.3cm]f.north) node[note, pos=0.3, right, text=losd] {SGD step on $f$} -- (f.north);
+
+  \node[note, anchor=north west, align=left] at ($(q.south west)+(0,-0.35)$)
+       {$\tilde q_k = q_k/\sum_{j\in P} q_j$.\quad Multi-AT is the same step with $\lambda = 0$.};
+
+  \begin{scope}[on background layer]
+    \fill[white] ($(current bounding box.south west)+(-0.2,-0.2)$) rectangle ($(current bounding box.north east)+(0.2,0.2)$);
+  \end{scope}
+\end{tikzpicture}
+
+% ---------------- (b) epoch schedule ----------------
+\begin{tikzpicture}[x=1.35cm, y=1cm]
+  % columns: epochs 1..8, a gap, epochs 49 and 50
+  \foreach \c/\e in {1/1,2/2,3/3,4/4,5/5,6/6,7/7,8/8,10/49,11/50}
+    \node[note] at (\c,0.35) {\e};
+  \node[note] at (9,0.35) {$\cdots$};
+  \node[note, anchor=east] at (0.3,0.35) {\textbf{epoch}};
+
+  % row: cluster ids
+  \node[note, anchor=east] at (0.3,-0.4) {cluster ids};
+  \draw[fill=atk, draw=atkd, rounded corners=2pt] (0.52,-0.75) rectangle (2.48,-0.05);
+  \node at (1.5,-0.4) {random};
+  \draw[fill=clu, draw=clud, rounded corners=2pt] (2.52,-0.75) rectangle (11.48,-0.05);
+  \node at (7,-0.4) {from the last k-means fit};
+
+  % row: weights q
+  \node[note, anchor=east] at (0.3,-1.25) {weights $q$};
+  \draw[fill=white, draw=wgtd, rounded corners=2pt] (0.52,-1.6) rectangle (3.48,-0.9);
+  \node at (2,-1.25) {uniform (warm-up)};
+  \draw[fill=wgt, draw=wgtd, rounded corners=2pt] (3.52,-1.6) rectangle (11.48,-0.9);
+  \node at (7.5,-1.25) {updated after every batch};
+
+  % refits at the end of every 2nd epoch
+  \foreach \x in {2.5,4.5,6.5,8.5,9.5,11.5}
+    \fill[losd] (\x,0.12) -- ++(-0.09,0.22) -- ++(0.18,0) -- cycle;
+  \node[note, text=losd, anchor=north west, align=left] at (0.52,-1.85)
+       {$\blacktriangledown$\ end of epochs 2, 4, 6, \dots: refit k-means on the last 4096 $u_i$ and reset $q$ to uniform};
+
+  \begin{scope}[on background layer]
+    \fill[white] ($(current bounding box.south west)+(-0.2,-0.2)$) rectangle ($(current bounding box.north east)+(0.2,0.2)$);
+  \end{scope}
+\end{tikzpicture}
+
+\end{document}
