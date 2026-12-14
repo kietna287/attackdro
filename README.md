@@ -149,6 +149,21 @@ Test accuracy (%), mean ± std over 20 paired seeds (`configs.SEEDS`):
 
 AttackDRO++ raises Mean(8) by 0.28 points (better in 14 of 20 pairs, bootstrap 95% CI [+0.11, +0.46]) and leaves Worst(8) unchanged.
 
+## Checkpoints
+
+The best checkpoint of each of the 40 runs (2 methods × 20 seeds) is in a [Google Drive folder](https://drive.google.com/drive/folders/1-6_u_F4VwD8QGJGd0jZM2xfrLVlOgq2l), under the names of the original runs:
+
+| Method | Folder | File |
+|---|---|---|
+| AttackDRO++ | `attackdro++/` | `attackdro_pp_anchor035_gradfp_online_k4_seed{SEED}_best.pt` |
+| Multi-AT | `multi_attack/` | `multi_attack_pgd_linf_ddn_l2_mb_seed{SEED}_best.pt` |
+
+`{SEED}` runs over `configs.SEEDS`; the AttackDRO++ seed 999 file has no `_best` suffix. Each file also holds the optimizer state and training history of the original run; `evaluate.py` reads only `model_state`:
+
+```
+python evaluate.py --ckpt multi_attack_pgd_linf_ddn_l2_mb_seed42_best.pt --seed 42
+```
+
 ## Notes on the original runs
 
 The code keeps these choices of the original runs, so it reproduces them:
