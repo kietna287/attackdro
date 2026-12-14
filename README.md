@@ -8,24 +8,24 @@ Multi-attack adversarial training (Multi-AT) mixes several attacks in each batch
 
 For a batch of adversarial examples with per-example cross-entropy $\ell_i$, the training loss is
 
-$$
+```math
 \mathcal{L} = (1-\lambda)\,\frac{1}{B}\sum_{i} \ell_i \;+\; \lambda\,\frac{K}{|P|}\sum_{k \in P} \tilde q_k R_k,
 \qquad
-R_k = \operatorname{mean}_{i \in k}\ell_i + \gamma\,\operatorname{std}_{i \in k}\ell_i,
-$$
+R_k = \mathrm{mean}_{i \in k}\ell_i + \gamma\,\mathrm{std}_{i \in k}\ell_i,
+```
 
 where $P$ is the set of clusters present in the batch and $\tilde q_k = q_k / \sum_{j \in P} q_j$.
 
-**Clusters.** Each example is clustered on $[\,h_i/\lVert h_i\rVert,\ w_y\, y_i/(C-1),\ w_g\, \hat g_i\,]$, where $h_i$ is the penultimate feature and $\hat g_i$ is the gradient of the cross-entropy with respect to the last layer, $(\operatorname{softmax}(z_i) - e_{y_i})\,h_i^\top$, normalized and randomly projected to 128 dimensions. MiniBatchKMeans is refit every 2 epochs on the last 4096 examples. Before the first fit, cluster ids are random.
+**Clusters.** Each example is clustered on $`[\,h_i/\lVert h_i\rVert,\ w_y\, y_i/(C-1),\ w_g\, \hat g_i\,]`$, where $h_i$ is the penultimate feature and $\hat g_i$ is the gradient of the cross-entropy with respect to the last layer, $`(\mathrm{softmax}(z_i) - e_{y_i})\,h_i^\top`$, normalized and randomly projected to 128 dimensions. MiniBatchKMeans is refit every 2 epochs on the last 4096 examples. Before the first fit, cluster ids are random.
 
 **Weights.** From epoch 3 on, after each batch,
 
-$$
+```math
 q_k \leftarrow q_k \exp\!\Big(\eta\,\big[\alpha R_k + (1-\alpha)\,s_k + c/\sqrt{n_k}\,\big]\Big),
 \qquad q \leftarrow \frac{\max(q, q_{\min})}{\sum_j \max(q_j, q_{\min})},
-$$
+```
 
-where $n_k$ is the cluster size in the batch and $s_k$ is the EMA z-score of the cluster difficulty $d_i = \operatorname{softplus}\big(-m_i / \operatorname{std}(z_i)\big)$, with $m_i$ the margin of the true class. After each refit, $q$ is reset to uniform.
+where $n_k$ is the cluster size in the batch and $s_k$ is the EMA z-score of the cluster difficulty $d_i = \mathrm{softplus}\big(-m_i / \mathrm{std}(z_i)\big)$, with $m_i$ the margin of the true class. After each refit, $q$ is reset to uniform.
 
 Main setting (`configs.py`): $K=4$, $\lambda=0.35$, $\gamma=0.03$, $\eta=3\times10^{-4}$, $\alpha=0.5$, $c=0.01$, $q_{\min}=0.03$, $w_y=w_g=0.1$.
 
