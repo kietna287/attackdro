@@ -83,7 +83,7 @@ v_k \leftarrow \beta v_k + (1-\beta)\,(r_k - \mu_k)^2,
 
 <p align="center"><img src="figures/schedule.svg" width="85%" alt="AttackDRO++ schedule over the epochs"></p>
 
-Before the first k-means fit, cluster ids are random. The fit is redone at the end of every second epoch on the last 4096 cluster inputs $`u_i`$. After each refit, $`q`$ is reset to uniform, and $`\mu_k, v_k`$ are restarted from the examples seen since the previous refit. The weights stay uniform for the first 3 epochs.
+Before the first k-means fit, cluster ids are random. The fit is redone at the end of every second epoch on the last 4096 cluster inputs $`u_i`$. After each refit, $`q`$ is reset to uniform; $`\mu_k`$ is set to the mean difficulty of the examples seen since the previous refit that fall in cluster $`k`$, and $`v_k`$ to 1. The weights stay uniform for the first 3 epochs.
 
 **Settings.** The main setting in `configs.py`:
 
@@ -102,6 +102,9 @@ Before the first k-means fit, cluster ids are random. The fit is redone at the e
 | | size of $`\hat g_i`$ | `grad_proj_dim` | 128 |
 | | memory bank for k-means | `bank_size` | 4096 |
 | | epochs between refits | `refresh_every` | 2 |
+| | training steps needed before the first refit | `refresh_min_steps` | 313 |
+| | mini-batch size of k-means | `kmeans_batch_size` | 2048 |
+| | k-means restarts per refit | set in `cluster_dro.py` | 10 |
 | | epochs with uniform $`q`$ | `q_warmup_epochs` | 3 |
 
 The code for each part is in `cluster_dro.py`: `ClusterDRO.loss` (loss, clusters, weight update), `ClusterDRO.end_epoch` (refit), `difficulty` ($`d_i`$) and `gradient_fingerprint` ($`\hat g_i`$).
@@ -148,6 +151,8 @@ Test accuracy (%), mean ± std over 20 paired seeds (`configs.SEEDS`):
 | Worst(8) | 45.082 ± 0.281 | 45.079 ± 0.237 |
 
 AttackDRO++ raises Mean(8) by 0.28 points (better in 14 of 20 pairs, bootstrap 95% CI [+0.11, +0.46]) and leaves Worst(8) unchanged.
+
+The two configurations differ in two settings besides the cluster term: AttackDRO++ trains with mixed precision and keeps the checkpoint with the best average validation robust accuracy, while Multi-AT trains in full precision and keeps the one with the best worst-case accuracy. Part of the gap may come from these settings, not from the cluster term alone.
 
 ## Notes on the original runs
 
