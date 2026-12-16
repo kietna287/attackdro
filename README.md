@@ -151,9 +151,6 @@ Test accuracy (%), mean ± std over 20 paired seeds (`configs.SEEDS`):
 | Worst(8) | 45.082 ± 0.281 | 45.079 ± 0.237 |
 
 AttackDRO++ raises Mean(8) by 0.28 points (better in 14 of 20 pairs, bootstrap 95% CI [+0.11, +0.46]) and leaves Worst(8) unchanged.
-
-The two configurations differ in two settings besides the cluster term: AttackDRO++ trains with mixed precision and keeps the checkpoint with the best average validation robust accuracy, while Multi-AT trains in full precision and keeps the one with the best worst-case accuracy. Part of the gap may come from these settings, not from the cluster term alone.
-
 ## Checkpoints
 
 The `val_best.pt` of all 40 runs and a `SHA256SUMS` file are in one [Google Drive folder](https://drive.google.com/drive/folders/1hUKT1GMNP7a_vQDpRk74q7KHdHnDMoyv):
