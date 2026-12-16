@@ -1,5 +1,5 @@
-> **Status (Completed Undergraduate Thesis Artifact):** This repository archives the exact code and 40 SHA-256-verified checkpoints from my 2026 B.Eng. thesis to ensure full reproducibility. 
 # AttackDRO++: Cluster-based Group DRO for Multi-Attack Adversarial Training
+> **Status (Completed Undergraduate Thesis Artifact):** This repository archives the exact code and 40 SHA-256-verified checkpoints from my 2026 B.Eng. thesis to ensure full reproducibility. 
 
 Code for AttackDRO++ from the thesis *Domain Generalization for Adversarial Robustness* (HCMUT, 2026).
 
